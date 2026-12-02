@@ -13,6 +13,7 @@ import { ChecklistForm } from "../components/ChecklistForm";
 import { normalizeArabic } from "../lib/arabic";
 import {
   fetchMembers,
+  fetchNextUpcomingEvent,
   fetchOpenEvent,
   fetchSingleAttendance,
   submitOnlineAttendance,
@@ -41,6 +42,7 @@ export function OnlineCheckInPage({ gradeId }: OnlineCheckInPageProps) {
 
   const [loading, setLoading] = useState(true);
   const [openEvent, setOpenEvent] = useState<EventItem | null>(null);
+  const [nextEvent, setNextEvent] = useState<EventItem | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [searchText, setSearchText] = useState("");
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
@@ -64,12 +66,14 @@ export function OnlineCheckInPage({ gradeId }: OnlineCheckInPageProps) {
       setChecks(createEmptyChecks());
       setSuccessMessage("");
       try {
-        const [ev, list] = await Promise.all([
+        const [ev, upcoming, list] = await Promise.all([
           fetchOpenEvent(gradeId),
+          fetchNextUpcomingEvent(gradeId),
           fetchMembers(gradeId),
         ]);
         if (cancelled) return;
         setOpenEvent(ev);
+        setNextEvent(upcoming);
         setMembers(list.filter((m) => m.active));
       } catch (err) {
         if (!cancelled) {
@@ -174,7 +178,18 @@ export function OnlineCheckInPage({ gradeId }: OnlineCheckInPageProps) {
             </div>
           ) : !openEvent ? (
             <Alert variant="warning" className="mb-0">
-              لا يوجد يوم متابعة مفتوح للتسجيل الأونلاين حالياً لـ {grade.label} (قد يكون هذا الأسبوع إجازة أو لم يتم تهيئة الجدول بعد).
+              {nextEvent ? (
+                <>
+                  التسجيل الأونلاين لـ {grade.label} سيبدأ تلقائياً يوم الجمعة{" "}
+                  <strong>{formatArabicDate(nextEvent.date)}</strong> الساعة
+                  12:00 صباحاً.
+                </>
+              ) : (
+                <>
+                  لا يوجد يوم متابعة مفتوح للتسجيل الأونلاين حالياً لـ{" "}
+                  {grade.label}.
+                </>
+              )}
             </Alert>
           ) : (
             <>

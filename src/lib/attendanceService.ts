@@ -15,6 +15,7 @@ import {
 import { db } from "./firebase";
 import { buildQrPayload, normalizeArabic } from "./arabic";
 import {
+  formatLocalTodayIso,
   generateAcademicYearFridays,
   getDefaultAcademicStartYear,
   getYearId,
@@ -179,6 +180,15 @@ export async function generateAndSaveYearEvents(
     { merge: true }
   );
 
+  const todayIso = formatLocalTodayIso();
+  const pastFridaysToDelete = existing.filter(
+    (e) =>
+      e.yearId === yearId &&
+      e.isFriday &&
+      e.date < todayIso &&
+      !isEventCurrentlyOpenForOnline(e)
+  );
+
   const missing = generated.filter((e) => !existingById.has(e.id));
   const needsWindowBackfill = generated.filter((e) => {
     const prev = existingById.get(e.id);
@@ -188,9 +198,18 @@ export async function generateAndSaveYearEvents(
     );
   });
 
-  if (missing.length === 0 && needsWindowBackfill.length === 0) return 0;
+  if (
+    missing.length === 0 &&
+    needsWindowBackfill.length === 0 &&
+    pastFridaysToDelete.length === 0
+  ) {
+    return 0;
+  }
 
   const batch = writeBatch(db);
+  for (const event of pastFridaysToDelete) {
+    batch.delete(doc(eventsCol(gradeId), event.id));
+  }
   for (const event of missing) {
     batch.set(doc(eventsCol(gradeId), event.id), event);
   }
@@ -274,6 +293,16 @@ export async function fetchOpenEvent(
 
   const activeAuto = events.find((e) => isEventCurrentlyOpenForOnline(e, now));
   return activeAuto ?? null;
+}
+
+export async function fetchNextUpcomingEvent(
+  gradeId: GradeId
+): Promise<EventItem | null> {
+  const events = await fetchEvents(gradeId);
+  const today = formatLocalTodayIso();
+  return (
+    events.find((e) => e.status !== "cancelled" && e.date >= today) ?? null
+  );
 }
 
 export async function fetchSingleAttendance(

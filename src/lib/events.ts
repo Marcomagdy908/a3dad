@@ -104,14 +104,22 @@ export function formatArabicDate(isoDate: string): string {
 }
 
 /**
- * Generates every Friday from September 1 of `startYear` through September 30 of `startYear + 1`.
+ * Generates every Friday from `max(Sept 1 of startYear, today)` through `Sept 30 of startYear + 1`
+ * so no past weeks before today are created.
  */
-export function generateAcademicYearFridays(startYear: number): EventItem[] {
+export function generateAcademicYearFridays(
+  startYear: number,
+  fromDate = new Date()
+): EventItem[] {
   const yearId = getYearId(startYear);
-  const start = new Date(Date.UTC(startYear, 8, 1)); // Sept 1
+  const septStart = new Date(Date.UTC(startYear, 8, 1)); // Sept 1
+  const todayUtc = new Date(
+    Date.UTC(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate())
+  );
+  const start = todayUtc > septStart ? todayUtc : septStart;
   const end = new Date(Date.UTC(startYear + 1, 8, 30)); // Sept 30 next year
 
-  // Advance to first Friday (UTC day === 5)
+  // Advance to the next Friday (or today if today is Friday, UTC day === 5)
   const day = start.getUTCDay();
   const offsetToFriday = (5 - day + 7) % 7;
   const cursor = new Date(start);

@@ -215,7 +215,7 @@ export function AdminEventsPage() {
             جدول الجمع والأحداث — {grade.label}
           </h2>
           <p className="text-muted small mb-0">
-            كل جمعة من 1 سبتمبر {startYear} إلى 30 سبتمبر {startYear + 1}
+            كل جمعة بدءاً من الجمعة القادمة حتى 30 سبتمبر {startYear + 1}
           </p>
         </div>
 

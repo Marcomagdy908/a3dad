@@ -180,13 +180,9 @@ export async function generateAndSaveYearEvents(
     { merge: true }
   );
 
-  const todayIso = formatLocalTodayIso();
+  // Only clean up pre-launch Fridays before 2026-12-04; never delete active/completed weeks from 2026-12-04 onward
   const pastFridaysToDelete = existing.filter(
-    (e) =>
-      e.yearId === yearId &&
-      e.isFriday &&
-      e.date < todayIso &&
-      !isEventCurrentlyOpenForOnline(e)
+    (e) => e.yearId === yearId && e.isFriday && e.date < "2026-12-04"
   );
 
   const missing = generated.filter((e) => !existingById.has(e.id));

@@ -211,12 +211,9 @@ export function AdminEventsPage() {
     <Container fluid="lg" className="py-4">
       <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
-          <h2 className="h4 fw-bold mb-1">
+          <h2 className="h4 fw-bold mb-0">
             جدول الجمع والأحداث — {grade.label}
           </h2>
-          <p className="text-muted small mb-0">
-            كل جمعة بدءاً من الجمعة القادمة حتى 30 سبتمبر {startYear + 1}
-          </p>
         </div>
 
         <div className="d-flex gap-2 flex-wrap align-items-center">

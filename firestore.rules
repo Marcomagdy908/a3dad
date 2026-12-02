@@ -1,0 +1,99 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function adminDoc() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function hasAdminDoc() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isAnyAdmin() {
+      return hasAdminDoc() && adminDoc().data.gradeId in ['grade1', 'grade2', 'all'];
+    }
+
+    function isGradeAdmin(gradeId) {
+      return hasAdminDoc() && (
+        adminDoc().data.gradeId == gradeId ||
+        adminDoc().data.gradeId == 'all'
+      );
+    }
+
+    function validChecks(checks) {
+      return checks is map &&
+        checks.keys().hasOnly(['قداس', 'تناول', 'اعتراف', 'ادوات', 'صلاة', 'صوم']) &&
+        checks['قداس'] is bool &&
+        checks['تناول'] is bool &&
+        checks['اعتراف'] is bool &&
+        checks['ادوات'] is bool &&
+        checks['صلاة'] is bool &&
+        checks['صوم'] is bool;
+    }
+
+    match /years/{yearId} {
+      allow read: if true;
+      allow write: if isAnyAdmin();
+    }
+
+    match /admins/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /grades/{gradeId} {
+      allow read: if true;
+      allow write: if isGradeAdmin(gradeId);
+
+      match /members/{memberId} {
+        allow read: if true;
+        allow write: if isGradeAdmin(gradeId);
+      }
+
+      match /events/{eventId} {
+        allow read: if true;
+        allow write: if isGradeAdmin(gradeId);
+      }
+
+      match /attendance/{attendanceId} {
+        allow read: if isGradeAdmin(gradeId) || (
+          resource != null &&
+          get(/databases/$(database)/documents/grades/$(gradeId)/events/$(resource.data.eventId)).data.status == 'open'
+        );
+
+        // Only this grade's admin (or 'all' admin) can write QR/admin attendance records
+        allow write: if isGradeAdmin(gradeId);
+
+        // Public online check-in:
+        // - Only allowed for currently open events
+        // - Only sets sources containing 'online' (never 'qr')
+        // - Cannot overwrite or remove an existing 'qr' source on update
+        allow create: if !isGradeAdmin(gradeId) &&
+          gradeId in ['grade1', 'grade2'] &&
+          attendanceId == request.resource.data.eventId + '_' + request.resource.data.memberId &&
+          get(/databases/$(database)/documents/grades/$(gradeId)/events/$(request.resource.data.eventId)).data.status == 'open' &&
+          exists(/databases/$(database)/documents/grades/$(gradeId)/members/$(request.resource.data.memberId)) &&
+          request.resource.data.sources == ['online'] &&
+          validChecks(request.resource.data.checks);
+
+        allow update: if !isGradeAdmin(gradeId) &&
+          gradeId in ['grade1', 'grade2'] &&
+          request.resource.data.eventId == resource.data.eventId &&
+          request.resource.data.memberId == resource.data.memberId &&
+          request.resource.data.yearId == resource.data.yearId &&
+          get(/databases/$(database)/documents/grades/$(gradeId)/events/$(resource.data.eventId)).data.status == 'open' &&
+          validChecks(request.resource.data.checks) &&
+          request.resource.data.sources.hasAll(resource.data.sources) &&
+          request.resource.data.sources.hasOnly(['qr', 'online']) &&
+          'online' in request.resource.data.sources &&
+          (!('qr' in request.resource.data.sources) || ('qr' in resource.data.sources));
+      }
+    }
+  }
+}

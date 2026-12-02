@@ -21,6 +21,7 @@ import {
   fetchMembers,
   upsertMember,
 } from "../lib/attendanceService";
+import { downloadBulkQrZip, downloadMemberQrPng } from "../lib/qrImage";
 import { GRADE_META } from "../types";
 import type { GradeId, Member } from "../types";
 
@@ -41,6 +42,7 @@ export function AdminMembersPage() {
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkText, setBulkText] = useState("");
   const [showPrintView, setShowPrintView] = useState(false);
+  const [downloadingBulk, setDownloadingBulk] = useState(false);
 
   const loadMembers = useCallback(async () => {
     setLoading(true);
@@ -141,6 +143,33 @@ export function AdminMembersPage() {
     }
   };
 
+  const handleBulkDownload = async () => {
+    const activeMembers = filtered.filter((m) => m.active);
+    if (activeMembers.length === 0) return;
+    setDownloadingBulk(true);
+    setError("");
+    try {
+      await downloadBulkQrZip(activeMembers, gradeId, grade.label);
+    } catch (err) {
+      setError(
+        `تعذر تحميل الصور: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setDownloadingBulk(false);
+    }
+  };
+
+  const handleDownloadSingle = async (member: Member) => {
+    setError("");
+    try {
+      await downloadMemberQrPng(member, grade.label);
+    } catch (err) {
+      setError(
+        `تعذر تحميل الصورة: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  };
+
   return (
     <Container fluid="lg" className="py-4">
       <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 no-print">
@@ -160,14 +189,21 @@ export function AdminMembersPage() {
             إضافة قائمة أسماء
           </Button>
           <Button
+            variant="primary"
+            disabled={downloadingBulk || filtered.filter((m) => m.active).length === 0}
+            onClick={() => void handleBulkDownload()}
+          >
+            {downloadingBulk ? "جاري تجهيز الصور..." : "تحميل الكل كصور (ZIP)"}
+          </Button>
+          <Button
             variant={showPrintView ? "secondary" : "success"}
             onClick={() => setShowPrintView((prev) => !prev)}
           >
             {showPrintView ? "العودة للجدول" : "عرض وطباعة كروت QR"}
           </Button>
           {showPrintView && (
-            <Button variant="primary" onClick={() => window.print()}>
-              طباعة الكروت
+            <Button variant="outline-dark" onClick={() => window.print()}>
+              طباعة مباشرة
             </Button>
           )}
         </div>
@@ -230,13 +266,21 @@ export function AdminMembersPage() {
                 key={member.id}
                 className="text-center p-3 qr-print-card shadow-sm"
               >
-                <div className="mb-2">
+                <div className="mb-1">
                   <Badge bg={grade.badgeVariant}>{grade.label}</Badge>
                 </div>
+                <div className="fw-bold my-2">{member.name}</div>
                 <div className="d-flex justify-content-center my-2">
                   <QRCodeSVG value={member.qrPayload} size={150} />
                 </div>
-                <div className="fw-bold mt-2">{member.name}</div>
+                <Button
+                  size="sm"
+                  variant="outline-primary"
+                  className="mt-2 no-print"
+                  onClick={() => void handleDownloadSingle(member)}
+                >
+                  تحميل الصورة
+                </Button>
               </Card>
             ))}
         </div>
@@ -268,7 +312,14 @@ export function AdminMembersPage() {
                     </Badge>
                   </td>
                   <td>
-                    <div className="d-flex gap-1">
+                    <div className="d-flex gap-1 flex-wrap">
+                      <Button
+                        size="sm"
+                        variant="outline-primary"
+                        onClick={() => void handleDownloadSingle(member)}
+                      >
+                        تحميل QR
+                      </Button>
                       <Button
                         size="sm"
                         variant="outline-secondary"

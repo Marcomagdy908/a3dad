@@ -19,8 +19,6 @@ import {
   fetchEvents,
   fetchMembers,
   generateAndSaveYearEvents,
-  setEventStatus,
-  updateEventFields,
 } from "../lib/attendanceService";
 import { downloadCsv } from "../lib/csv";
 import {
@@ -122,30 +120,6 @@ export function AdminEventsPage() {
       );
     } finally {
       setGenerating(false);
-    }
-  };
-
-  const handleStatusChange = async (event: EventItem, status: EventStatus) => {
-    try {
-      await setEventStatus(gradeId, event.id, status, events);
-      await loadAll();
-    } catch (err) {
-      setError(
-        `تعذر تحديث الحالة: ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
-  };
-
-  const handleRename = async (event: EventItem) => {
-    const nextTitle = window.prompt("اسم الحدث الجديد:", event.title);
-    if (!nextTitle || nextTitle.trim() === event.title) return;
-    try {
-      await updateEventFields(gradeId, event.id, { title: nextTitle.trim() });
-      await loadAll();
-    } catch (err) {
-      setError(
-        `تعذر تعديل الاسم: ${err instanceof Error ? err.message : String(err)}`
-      );
     }
   };
 
@@ -410,61 +384,13 @@ export function AdminEventsPage() {
                       <Badge bg={badge.bg}>{badge.label}</Badge>
                     </td>
                     <td>
-                      <div className="d-flex gap-1 flex-wrap">
-                        <Button
-                          size="sm"
-                          variant="outline-primary"
-                          onClick={() => void handleOpenLog(ev)}
-                        >
-                          السجل
-                        </Button>
-                        {ev.status !== "open" && ev.status !== "cancelled" && (
-                          <Button
-                            size="sm"
-                            variant="outline-success"
-                            onClick={() => void handleStatusChange(ev, "open")}
-                          >
-                            فتح للأونلاين
-                          </Button>
-                        )}
-                        {ev.status === "open" && (
-                          <Button
-                            size="sm"
-                            variant="outline-secondary"
-                            onClick={() => void handleStatusChange(ev, "closed")}
-                          >
-                            إغلاق
-                          </Button>
-                        )}
-                        {ev.status !== "cancelled" ? (
-                          <Button
-                            size="sm"
-                            variant="outline-danger"
-                            onClick={() =>
-                              void handleStatusChange(ev, "cancelled")
-                            }
-                          >
-                            إلغاء
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline-warning"
-                            onClick={() =>
-                              void handleStatusChange(ev, "upcoming")
-                            }
-                          >
-                            استعادة
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="outline-dark"
-                          onClick={() => void handleRename(ev)}
-                        >
-                          تعديل
-                        </Button>
-                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline-primary"
+                        onClick={() => void handleOpenLog(ev)}
+                      >
+                        السجل
+                      </Button>
                     </td>
                   </tr>
                 );

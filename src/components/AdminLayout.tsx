@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { Alert, Button, Card, Container, Spinner } from "react-bootstrap";
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { ensureCurrentYearEvents } from "../lib/attendanceService";
 import { GRADE_META, isValidGradeId } from "../types";
 import { AdminNavbar } from "./AdminNavbar";
 
@@ -9,7 +11,18 @@ export function AdminLayout() {
   const { user, adminRole, loading, signOut } = useAuth();
   const location = useLocation();
 
-  if (!isValidGradeId(gradeId)) {
+  const validGrade = isValidGradeId(gradeId) ? gradeId : null;
+  const hasAccess = Boolean(
+    validGrade && user && (adminRole === validGrade || adminRole === "all")
+  );
+
+  useEffect(() => {
+    if (validGrade && hasAccess) {
+      void ensureCurrentYearEvents(validGrade);
+    }
+  }, [validGrade, hasAccess]);
+
+  if (!validGrade) {
     return <Navigate to="/admin/grade1/scan" replace />;
   }
 
@@ -23,12 +36,13 @@ export function AdminLayout() {
 
   if (!user) {
     const redirect = encodeURIComponent(location.pathname + location.search);
-    return <Navigate to={`/admin/${gradeId}/login?redirect=${redirect}`} replace />;
+    return (
+      <Navigate to={`/admin/${validGrade}/login?redirect=${redirect}`} replace />
+    );
   }
 
-  const hasAccess = adminRole === gradeId || adminRole === "all";
   if (!hasAccess) {
-    const targetGrade = GRADE_META[gradeId];
+    const targetGrade = GRADE_META[validGrade];
     const assignedGrade =
       adminRole === "grade1" || adminRole === "grade2"
         ? GRADE_META[adminRole]
@@ -74,8 +88,8 @@ export function AdminLayout() {
 
   return (
     <>
-      <AdminNavbar gradeId={gradeId} />
-      <Outlet context={{ gradeId }} />
+      <AdminNavbar gradeId={validGrade} />
+      <Outlet context={{ gradeId: validGrade }} />
     </>
   );
 }

@@ -17,7 +17,7 @@ import {
   fetchSingleAttendance,
   submitOnlineAttendance,
 } from "../lib/attendanceService";
-import { formatArabicDate } from "../lib/events";
+import { formatArabicDate, getNextFridayIso } from "../lib/events";
 import {
   createEmptyChecks,
   GRADE_META,
@@ -174,18 +174,23 @@ export function OnlineCheckInPage({ gradeId }: OnlineCheckInPageProps) {
             </div>
           ) : !openEvent ? (
             <Alert variant="warning" className="mb-0">
-              لا يوجد يوم متابعة مفتوح للتسجيل الأونلاين حالياً لـ {grade.label}.
-              يرجى الرجوع للخادم المسؤول لفتح يوم الجمعة.
+              لا يوجد يوم متابعة مفتوح للتسجيل الأونلاين حالياً لـ {grade.label} (قد يكون هذا الأسبوع إجازة أو لم يتم تهيئة الجدول بعد).
             </Alert>
           ) : (
             <>
               <Alert variant="info" className="d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
-                  <strong>الحدث المفتوح:</strong> {openEvent.title}
+                  <div>
+                    <strong>الحدث المفتوح:</strong> {openEvent.title}
+                  </div>
+                  {openEvent.isFriday && (
+                    <div className="small text-muted mt-1">
+                      مفتوح من الجمعة {formatArabicDate(openEvent.date)} (12:00 ص) حتى الجمعة{" "}
+                      {formatArabicDate(getNextFridayIso(openEvent.date))} (12:00 ص)
+                    </div>
+                  )}
                 </div>
-                <span className="text-muted small">
-                  {formatArabicDate(openEvent.date)}
-                </span>
+                <Badge bg="success">متاح للتسجيل</Badge>
               </Alert>
 
               {error && <Alert variant="danger">{error}</Alert>}

@@ -14,7 +14,12 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { buildQrPayload, normalizeArabic } from "./arabic";
-import { generateAcademicYearFridays, getYearId } from "./events";
+import {
+  generateAcademicYearFridays,
+  getDefaultAcademicStartYear,
+  getYearId,
+  isEventCurrentlyOpenForOnline,
+} from "./events";
 import {
   cacheEventAttendanceLocally,
   cacheEventsLocally,
@@ -161,7 +166,7 @@ export async function generateAndSaveYearEvents(
   const yearId = getYearId(startYear);
   const generated = generateAcademicYearFridays(startYear);
   const existing = await fetchEvents(gradeId).catch(() => [] as EventItem[]);
-  const existingIds = new Set(existing.map((e) => e.id));
+  const existingById = new Map(existing.map((e) => [e.id, e]));
 
   await setDoc(
     doc(db, "years", yearId),
@@ -174,15 +179,43 @@ export async function generateAndSaveYearEvents(
     { merge: true }
   );
 
-  const missing = generated.filter((e) => !existingIds.has(e.id));
-  if (missing.length === 0) return 0;
+  const missing = generated.filter((e) => !existingById.has(e.id));
+  const needsWindowBackfill = generated.filter((e) => {
+    const prev = existingById.get(e.id);
+    return (
+      prev &&
+      (typeof prev.opensAt !== "number" || typeof prev.closesAt !== "number")
+    );
+  });
+
+  if (missing.length === 0 && needsWindowBackfill.length === 0) return 0;
 
   const batch = writeBatch(db);
   for (const event of missing) {
     batch.set(doc(eventsCol(gradeId), event.id), event);
   }
+  for (const event of needsWindowBackfill) {
+    batch.update(doc(eventsCol(gradeId), event.id), {
+      opensAt: event.opensAt,
+      closesAt: event.closesAt,
+    });
+  }
   await batch.commit();
   return missing.length;
+}
+
+const ensuredGradesThisSession = new Set<GradeId>();
+
+export async function ensureCurrentYearEvents(gradeId: GradeId): Promise<void> {
+  if (ensuredGradesThisSession.has(gradeId)) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return;
+  try {
+    const startYear = getDefaultAcademicStartYear();
+    await generateAndSaveYearEvents(gradeId, startYear);
+    ensuredGradesThisSession.add(gradeId);
+  } catch {
+    // Ignore transient offline errors during auto-seed
+  }
 }
 
 export async function createCustomEvent(
@@ -232,12 +265,15 @@ export async function setEventStatus(
 export async function fetchOpenEvent(
   gradeId: GradeId
 ): Promise<EventItem | null> {
-  const q = query(eventsCol(gradeId), where("status", "==", "open"));
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const events = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EventItem);
-  events.sort((a, b) => b.date.localeCompare(a.date));
-  return events[0];
+  const events = await fetchEvents(gradeId);
+  const now = Date.now();
+
+  // Prefer manually opened events first, then the current automated Friday window
+  const manualOpen = events.find((e) => e.status === "open");
+  if (manualOpen) return manualOpen;
+
+  const activeAuto = events.find((e) => isEventCurrentlyOpenForOnline(e, now));
+  return activeAuto ?? null;
 }
 
 export async function fetchSingleAttendance(

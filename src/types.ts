@@ -67,6 +67,8 @@ export interface EventItem {
   title: string;
   isFriday: boolean;
   status: EventStatus;
+  opensAt?: number;
+  closesAt?: number;
   createdAt: number;
 }
 

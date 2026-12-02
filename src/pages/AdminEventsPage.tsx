@@ -26,8 +26,10 @@ import { downloadCsv } from "../lib/csv";
 import {
   formatArabicDate,
   formatLocalTodayIso,
+  getCurrentActiveFridayIso,
   getDefaultAcademicStartYear,
   getYearId,
+  isEventCurrentlyOpenForOnline,
 } from "../lib/events";
 import {
   CHECK_ITEMS,
@@ -378,7 +380,18 @@ export function AdminEventsPage() {
             </thead>
             <tbody>
               {yearEvents.map((ev, idx) => {
-                const badge = STATUS_BADGE[ev.status];
+                const autoOpen = isEventCurrentlyOpenForOnline(ev);
+                const activeFridayIso = getCurrentActiveFridayIso();
+                const isPastFriday =
+                  ev.status === "upcoming" &&
+                  ev.isFriday &&
+                  ev.date < activeFridayIso;
+                const badge =
+                  autoOpen && ev.status === "upcoming"
+                    ? { label: "مفتوح تلقائياً هذا الأسبوع", bg: "success" }
+                    : isPastFriday
+                      ? { label: "منتهي", bg: "secondary" }
+                      : STATUS_BADGE[ev.status];
                 return (
                   <tr key={ev.id}>
                     <td>{idx + 1}</td>

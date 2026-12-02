@@ -22,7 +22,11 @@ import {
   fetchMembers,
   saveQrAttendance,
 } from "../lib/attendanceService";
-import { formatArabicDate, pickDefaultEventId } from "../lib/events";
+import {
+  formatArabicDate,
+  isEventCurrentlyOpenForOnline,
+  pickDefaultEventId,
+} from "../lib/events";
 import {
   createEmptyChecks,
   GRADE_META,
@@ -265,7 +269,7 @@ export function AdminScanPage() {
                 {events.map((ev) => (
                   <option key={ev.id} value={ev.id}>
                     {ev.title} ({ev.date})
-                    {ev.status === "open" ? " — مفتوح للأونلاين" : ""}
+                    {isEventCurrentlyOpenForOnline(ev) ? " — مفتوح الآن" : ""}
                   </option>
                 ))}
               </Form.Select>

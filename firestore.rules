@@ -37,6 +37,17 @@ service cloud.firestore {
         checks['صوم'] is bool;
     }
 
+    function isEventOpenForOnline(gradeId, eventId) {
+      let ev = get(/databases/$(database)/documents/grades/$(gradeId)/events/$(eventId)).data;
+      return ev.status == 'open' || (
+        ev.status == 'upcoming' &&
+        ev.opensAt is int &&
+        ev.closesAt is int &&
+        request.time.toMillis() >= ev.opensAt &&
+        request.time.toMillis() < ev.closesAt
+      );
+    }
+
     match /years/{yearId} {
       allow read: if true;
       allow write: if isAnyAdmin();
@@ -64,20 +75,20 @@ service cloud.firestore {
       match /attendance/{attendanceId} {
         allow read: if isGradeAdmin(gradeId) || (
           resource != null &&
-          get(/databases/$(database)/documents/grades/$(gradeId)/events/$(resource.data.eventId)).data.status == 'open'
+          isEventOpenForOnline(gradeId, resource.data.eventId)
         );
 
         // Only this grade's admin (or 'all' admin) can write QR/admin attendance records
         allow write: if isGradeAdmin(gradeId);
 
         // Public online check-in:
-        // - Only allowed for currently open events
+        // - Allowed for manually opened events OR automatically during a Friday's weekly window (Fri 12AM -> next Fri 12AM)
         // - Only sets sources containing 'online' (never 'qr')
         // - Cannot overwrite or remove an existing 'qr' source on update
         allow create: if !isGradeAdmin(gradeId) &&
           gradeId in ['grade1', 'grade2'] &&
           attendanceId == request.resource.data.eventId + '_' + request.resource.data.memberId &&
-          get(/databases/$(database)/documents/grades/$(gradeId)/events/$(request.resource.data.eventId)).data.status == 'open' &&
+          isEventOpenForOnline(gradeId, request.resource.data.eventId) &&
           exists(/databases/$(database)/documents/grades/$(gradeId)/members/$(request.resource.data.memberId)) &&
           request.resource.data.sources == ['online'] &&
           validChecks(request.resource.data.checks);
@@ -87,7 +98,7 @@ service cloud.firestore {
           request.resource.data.eventId == resource.data.eventId &&
           request.resource.data.memberId == resource.data.memberId &&
           request.resource.data.yearId == resource.data.yearId &&
-          get(/databases/$(database)/documents/grades/$(gradeId)/events/$(resource.data.eventId)).data.status == 'open' &&
+          isEventOpenForOnline(gradeId, resource.data.eventId) &&
           validChecks(request.resource.data.checks) &&
           request.resource.data.sources.hasAll(resource.data.sources) &&
           request.resource.data.sources.hasOnly(['qr', 'online']) &&

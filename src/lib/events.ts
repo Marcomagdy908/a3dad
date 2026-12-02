@@ -38,6 +38,64 @@ export function formatLocalTodayIso(now = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Returns local midnight timestamps for a Friday event:
+ * opens at 12:00 AM on `isoDate` and closes at 12:00 AM on the following Friday (+7 days).
+ */
+export function getFridayWindowMs(isoDate: string): {
+  opensAt: number;
+  closesAt: number;
+} {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const start = new Date(y, m - 1, d, 0, 0, 0, 0);
+  const end = new Date(y, m - 1, d + 7, 0, 0, 0, 0);
+  return {
+    opensAt: start.getTime(),
+    closesAt: end.getTime(),
+  };
+}
+
+/**
+ * Returns the YYYY-MM-DD of the most recent Friday (including today if today is Friday).
+ * Transitions automatically at Friday 12:00 AM local time.
+ */
+export function getCurrentActiveFridayIso(now = new Date()): string {
+  const day = now.getDay(); // 0=Sun .. 5=Fri .. 6=Sat
+  const daysSinceFriday = (day - 5 + 7) % 7;
+  const activeFriday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - daysSinceFriday,
+    0,
+    0,
+    0,
+    0
+  );
+  return formatLocalTodayIso(activeFriday);
+}
+
+export function getNextFridayIso(fridayIso: string): string {
+  const [y, m, d] = fridayIso.split("-").map(Number);
+  const next = new Date(y, m - 1, d + 7, 0, 0, 0, 0);
+  return formatLocalTodayIso(next);
+}
+
+export function isEventCurrentlyOpenForOnline(
+  event: EventItem,
+  nowMs = Date.now()
+): boolean {
+  if (event.status === "open") return true;
+  if (event.status === "cancelled" || event.status === "closed") return false;
+  if (!event.isFriday) return false;
+
+  const { opensAt, closesAt } =
+    typeof event.opensAt === "number" && typeof event.closesAt === "number"
+      ? { opensAt: event.opensAt, closesAt: event.closesAt }
+      : getFridayWindowMs(event.date);
+
+  return nowMs >= opensAt && nowMs < closesAt;
+}
+
 export function formatArabicDate(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   if (!y || !m || !d) return isoDate;
@@ -63,6 +121,7 @@ export function generateAcademicYearFridays(startYear: number): EventItem[] {
   const now = Date.now();
   while (cursor <= end) {
     const iso = formatIsoDate(cursor);
+    const { opensAt, closesAt } = getFridayWindowMs(iso);
     events.push({
       id: iso,
       yearId,
@@ -70,6 +129,8 @@ export function generateAcademicYearFridays(startYear: number): EventItem[] {
       title: `جمعة ${formatArabicDate(iso)}`,
       isFriday: true,
       status: "upcoming",
+      opensAt,
+      closesAt,
       createdAt: now,
     });
     cursor.setUTCDate(cursor.getUTCDate() + 7);
@@ -79,8 +140,8 @@ export function generateAcademicYearFridays(startYear: number): EventItem[] {
 
 export function pickDefaultEventId(events: EventItem[]): string {
   if (events.length === 0) return "";
-  const openEvent = events.find((e) => e.status === "open");
-  if (openEvent) return openEvent.id;
+  const activeNow = events.find((e) => isEventCurrentlyOpenForOnline(e));
+  if (activeNow) return activeNow.id;
 
   const today = formatLocalTodayIso();
   const active = events.filter((e) => e.status !== "cancelled");

@@ -80,7 +80,9 @@ export function AdminScanPage() {
         fetchEvents(gradeId),
         fetchMembers(gradeId),
       ]);
-      const activeEvents = evList.filter((e) => e.status !== "cancelled");
+      const activeEvents = evList.filter(
+        (e) => e.status !== "cancelled" && (!e.isFriday || e.date >= "2026-12-04")
+      );
       setEvents(activeEvents);
       setMembers(memList.filter((m) => m.active));
       setSelectedEventId((prev) =>
@@ -254,25 +256,27 @@ export function AdminScanPage() {
         <Card.Body>
           <Row className="g-3 align-items-center">
             <Col md={7}>
-              <Form.Label className="fw-semibold mb-1">
-                الحدث المحدد للمسح ({grade.label}):
-              </Form.Label>
-              <Form.Select
-                value={selectedEventId}
-                onChange={(e) => {
-                  setSelectedEventId(e.target.value);
-                  setScannedMember(null);
-                  setStatusBanner(null);
-                }}
-                disabled={events.length === 0}
-              >
-                {events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.title} ({ev.date})
-                    {isEventCurrentlyOpenForOnline(ev) ? " — مفتوح الآن" : ""}
-                  </option>
-                ))}
-              </Form.Select>
+              <div className="small text-muted mb-1">
+                الحدث الحالي للمسح ({grade.label}):
+              </div>
+              {selectedEvent ? (
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                  <span className="fs-5 fw-bold">{selectedEvent.title}</span>
+                  <Badge
+                    bg={
+                      isEventCurrentlyOpenForOnline(selectedEvent)
+                        ? "success"
+                        : "primary"
+                    }
+                  >
+                    {isEventCurrentlyOpenForOnline(selectedEvent)
+                      ? "مفتوح الآن"
+                      : "الحدث القادم"}
+                  </Badge>
+                </div>
+              ) : (
+                <div className="text-muted">لا يوجد حدث متاح حالياً</div>
+              )}
             </Col>
             <Col md={5} className="text-md-end">
               <div className="small text-muted mb-1">
